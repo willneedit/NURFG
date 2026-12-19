@@ -13,14 +13,9 @@ namespace NURFG
         public bool Pass(ITest test) => true;
     }
 
-    public class MatchFailedTestFilter : ITestFilter
+    public class MatchFailedTestFilter(Dictionary<ITest, ITestResult> testResults) : ITestFilter
     {
-        private readonly Dictionary<ITest, ITestResult> _possibleResults;
-
-        public MatchFailedTestFilter(Dictionary<ITest, ITestResult> testResults)
-        {
-            _possibleResults = testResults;
-        }
+        private readonly Dictionary<ITest, ITestResult> _possibleResults = testResults;
 
         public TNode AddToXml(TNode parentNode, bool recursive) => null;
         public TNode ToXml(bool recursive) => null;
@@ -33,30 +28,25 @@ namespace NURFG
             if (test.HasChildren) return false;
 
             // Not run, take it.
-            if (!_possibleResults.ContainsKey(test))
+            if (!_possibleResults.TryGetValue(test, out ITestResult value))
                 return true;
- 
-            // In progress, skip it.
-            if (_possibleResults[test] == null) return false;
 
-            TestStatus result = _possibleResults[test].ResultState.Status;
+            // In progress, skip it.
+            if (value == null) return false;
+
+            TestStatus result = value.ResultState.Status;
 
             if (result == TestStatus.Failed || result == TestStatus.Inconclusive || result == TestStatus.Skipped)
                 return true;
- 
+
             // Which remains Passed or Warned.
             return false;
         }
     }
 
-    public class MatchDescendantsOfFilter : ITestFilter
+    public class MatchDescendantsOfFilter(ITest test) : ITestFilter
     {
-        private readonly ITest _possibleParent;
-
-        public MatchDescendantsOfFilter(ITest test)
-        {
-            _possibleParent = test;
-        }
+        private readonly ITest _possibleParent = test;
 
         public TNode AddToXml(TNode parentNode, bool recursive) => null;
         public TNode ToXml(bool recursive) => null;
@@ -68,7 +58,7 @@ namespace NURFG
         {
             if (possibleChild == possibleParent)
                 return true;
-            
+
             if (possibleChild.Parent == null)
                 return false;
 

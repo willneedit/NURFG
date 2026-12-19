@@ -14,8 +14,8 @@ namespace NURFG
     {
         private FrameworkController _nunit;
 
-        private readonly Dictionary<ITest, TreeItem> _testTreeItems = new Dictionary<ITest, TreeItem>();
-        private readonly Dictionary<ITest, ITestResult> _testResults = new Dictionary<ITest, ITestResult>();
+        private readonly Dictionary<ITest, TreeItem> _testTreeItems = [];
+        private readonly Dictionary<ITest, ITestResult> _testResults = [];
 
         private Button _btn_refresh;
         private Button _btn_run;
@@ -27,7 +27,7 @@ namespace NURFG
         public override void _Ready()
         {
             base._Ready();
-            
+
             InitializeNUnitIfNeeded();
 
             _btn_refresh = (Button)GetNode("HBoxContainer/RefreshButton");
@@ -60,7 +60,7 @@ namespace NURFG
                 "gnur",
                 new Dictionary<string, object>()
             );
-            _nunit.LoadTests();
+            _ = _nunit.LoadTests();
         }
 
 
@@ -148,7 +148,7 @@ namespace NURFG
             var treeItem = _testTreeItems[test];
             // Need to be deferred, tests can run in worker threads, not
             // main (aka UI) threads.
-            treeItem.CallDeferred(TreeItem.MethodName.SetText, 0, GetTestLabel(test));
+            _ = treeItem.CallDeferred(TreeItem.MethodName.SetText, 0, GetTestLabel(test));
             DisplayTestOutput(test);
 
             // Recursively update all ancestor items
@@ -164,19 +164,20 @@ namespace NURFG
             if (!test.IsSuite)
                 return $"{icon} {test.Name}";
 
-            if (!_testResults.ContainsKey(test) || _testResults[test] == null)
+            if (!_testResults.TryGetValue(test, out ITestResult result) || result == null)
                 return $"{icon} {test.Name} ({test.TestCaseCount} found)";
-
-            var result = _testResults[test];
             return $"{icon} {test.Name} ({result.PassCount} / {test.TestCaseCount} passing)";
         }
 
         /// <summary>
+        /// <para>
         /// Gets a value corresponding to the "icon" that should be displayed
         /// next to a test's name
-        /// 
+        /// </para>
+        /// <para>
         /// If there are children, it examines the results of all of them and
         /// returns the "worst" of them.
+        /// </para>
         /// </summary>
         /// <param name="test"></param>
         /// <returns></returns>
@@ -198,24 +199,23 @@ namespace NURFG
             }
 
             // Tests that haven't been run do not have an entry in _testResults.
-            if (!_testResults.ContainsKey(test))
+            if (!_testResults.TryGetValue(test, out ITestResult value))
                 return TestState.NotRun;
 
             // Tests that are in progress have a null entry in _testResults
-            else if (_testResults[test] == null)
+            else if (value == null)
                 return TestState.InProgress;
 
             // All others are self-explanatory.
-            switch (_testResults[test].ResultState.Status)
+            return _testResults[test].ResultState.Status switch
             {
-                case TestStatus.Failed: return TestState.Failed;
-                case TestStatus.Inconclusive: return TestState.Inconclusive;
-                case TestStatus.Passed: return TestState.Passed;
-                case TestStatus.Skipped: return TestState.Skipped;
-                case TestStatus.Warning: return TestState.Warning;
-            }
-
-            throw new Exception("Unexpected TestStatus " + _testResults[test].ResultState.Status);
+                TestStatus.Failed => TestState.Failed,
+                TestStatus.Inconclusive => TestState.Inconclusive,
+                TestStatus.Passed => TestState.Passed,
+                TestStatus.Skipped => TestState.Skipped,
+                TestStatus.Warning => TestState.Warning,
+                _ => throw new Exception("Unexpected TestStatus " + _testResults[test].ResultState.Status),
+            };
         }
 
         private enum TestState
@@ -231,17 +231,16 @@ namespace NURFG
 
         private static string TestStateToIcon(TestState state)
         {
-            switch (state)
+            return state switch
             {
-                case TestState.NotRun: return "?";
-                case TestState.InProgress: return "⏳";
-                case TestState.Passed: return "✔";
-                case TestState.Failed: return "❌";
-                case TestState.Inconclusive: return "?";
-                case TestState.Warning: return "⚠";
-
-                default: return $"[{state.ToString().ToUpper()}]";
-            }
+                TestState.NotRun => "?",
+                TestState.InProgress => "⏳",
+                TestState.Passed => "✔",
+                TestState.Failed => "❌",
+                TestState.Inconclusive => "?",
+                TestState.Warning => "⚠",
+                _ => $"[{state.ToString().ToUpper()}]",
+            };
         }
 
         private void DisplayTestOutput(ITest test)
@@ -258,21 +257,18 @@ namespace NURFG
             void PrintIfNotEmpty(string msg)
             {
                 if (!string.IsNullOrWhiteSpace(msg))
-                    builder.AppendLine(msg);
+                    _ = builder.AppendLine(msg);
             }
 
             if (test == null)
                 return string.Empty;
 
-            if (!_testResults.ContainsKey(test))
+            if (!_testResults.TryGetValue(test, out ITestResult testResult))
                 return $"{test.Name} (not run)";
 
-            if (_testResults[test] == null)
+            if (testResult == null)
                 return $"{test.Name} (in progress...)";
-
-            var testResult = _testResults[test];
-
-            builder.AppendLine(testResult.Name);
+            _ = builder.AppendLine(testResult.Name);
             PrintIfNotEmpty(testResult.Message);
             PrintIfNotEmpty(testResult.Output);
 
